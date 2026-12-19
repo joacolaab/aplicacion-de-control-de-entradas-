@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control de acceso - Gradu Liceo 61</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Figtree:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c1423;--panel:#141f31;--panel2:#1a2940;--line:#364761;--text:#f6f8fc;--muted:#b8c5d6;--gold:#f0c66c;--green:#8fe0aa;--red:#ff9eaa;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:clamp(16px,4vw,36px);background:radial-gradient(ellipse at 50% -12%,#294568 0,transparent 48%),linear-gradient(145deg,#0c1423,#101a2b 58%,#0c1423);color:var(--text);text-align:center}main{width:min(100%,460px);margin:auto;display:grid;gap:16px}h1{font:700 clamp(30px,6vw,44px)/1.1 Georgia,serif;color:var(--gold);margin:12px 0 4px}#login{background:#141f31ee;border:1px solid var(--line);border-radius:24px;padding:22px;display:grid;gap:12px}#login:before{content:"Ingresá para habilitar el escáner";font-size:14px;color:var(--muted);margin-bottom:4px}
+input,button{font:inherit;width:100%;min-height:50px;padding:13px 15px;border-radius:14px;border:1px solid var(--line)}input{background:#0d1727;color:var(--text);outline:none}input::placeholder{color:#9aabc0}input:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}button{background:linear-gradient(135deg,#f3d58e,#d9ad50);color:#172033;font-weight:750;cursor:pointer;transition:transform .16s,filter .16s}button:hover{filter:brightness(1.08);transform:translateY(-1px)}button:disabled{opacity:.55;cursor:wait;transform:none}
+#camara{min-height:0;border-radius:22px;overflow:hidden;border:1px solid #7185a4;background:#08101d;box-shadow:0 18px 55px #0005}#camara:empty{display:none}#camara video{object-fit:cover}#res{padding:26px 18px;border-radius:22px;border:1px solid #ffffff2c;box-shadow:0 16px 44px #0004}#res b{display:block;font-size:clamp(30px,8vw,42px);margin-bottom:8px}#res p{line-height:1.5}.ok{background:#145638;color:#effff4}.no{background:#672a39;color:#fff0f2}.usada{background:#624a14;color:#fff6dc}#seguir{background:#1a2940;color:var(--text);border-color:var(--line)}#aviso{min-height:24px;color:var(--muted);font-size:14px}#aviso[role=alert]{color:var(--red)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Gradu Liceo 61</h1>
+<section id="login">
+<main>
+<input id="email" type="email" placeholder="Correo" autocomplete="username">
+<input id="clave" type="password" placeholder="Contraseña" autocomplete="current-password">
+<button id="entrar">Ingresar</button>
+</main>
+</section>
+<div id="camara"></div>
+<div id="res" hidden><b id="titulo"></b><p id="detalle"></p></div>
+<button id="seguir" hidden>Escanear siguiente</button>
+<p id="aviso" role="status" aria-live="polite"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const db=supabase.createClient('https://xlulxfgnfrxtfrsmwsfr.supabase.co','sb_publishable_2v26WJLALlBxFjyMn4k2PA_LFwEe31n');
+let lector,ocupado=false;
+const vistas={PASA:['ok','Puede pasar'],YA_USADA:['usada','Ya utilizada'],ANULADA:['no','Anulada'],FALSA:['no','Entrada falsa']};
+function resultado(clase,titulo,detalle){$('res').className=clase;$('titulo').textContent=titulo;$('detalle').textContent=detalle;$('res').hidden=false;$('seguir').hidden=false;$('aviso').textContent='';if(navigator.vibrate)navigator.vibrate(clase==='ok'?80:[150,80,150])}
+async function abrirCamara(){
+ $('login').hidden=true;$('aviso').textContent='Solicitando acceso a la cámara…';$('camara').hidden=false;
+ lector=new Html5Qrcode('camara');
+ try{await lector.start({facingMode:'environment'},{fps:10,qrbox:(w,h)=>({width:Math.min(280,w-24),height:Math.min(280,h-24)}),aspectRatio:1},validar);$('aviso').textContent='Apuntá la cámara al QR'}
+ catch(e){$('aviso').textContent='No se pudo abrir la cámara. Permití el acceso y abrí la página con HTTPS.';$('aviso').setAttribute('role','alert')}
+}
+async function validar(texto){
+ if(ocupado)return;ocupado=true;lector.pause(true);$('aviso').textContent='Verificando entrada…';$('aviso').setAttribute('role','status');
+ try{
+  const {data,error}=await db.rpc('validar_entrada',{p_token:texto.trim()});
+  if(error||!data||!vistas[data.resultado]){resultado('usada','Sin verificar','No se pudo confirmar la entrada. Revisá la conexión y volvé a escanear; no dejes pasar sin verificar.');return}
+  const [clase,titulo]=vistas[data.resultado];let detalle=data.invitado||'Este código no existe';
+  if(data.usada_en)detalle+=' · ingresó a las '+new Date(data.usada_en).toLocaleTimeString('es-UY',{hour:'2-digit',minute:'2-digit'});
+  resultado(clase,titulo,detalle);
+ }catch(e){resultado('usada','Sin verificar','No se pudo consultar Supabase. Revisá internet e intentá de nuevo.')}
+}
+$('seguir').onclick=()=>{$('res').hidden=$('seguir').hidden=true;ocupado=false;if(lector){lector.resume();$('aviso').textContent='Apuntá la cámara al QR'}};
+$('entrar').onclick=async()=>{
+ $('entrar').disabled=true;$('aviso').textContent='Ingresando…';const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('clave').value});$('entrar').disabled=false;if(error){$('aviso').textContent='No se pudo ingresar. Revisá correo, contraseña y conexión.';return}abrirCamara()};
+db.auth.getSession().then(({data,error})=>{if(error){$('aviso').textContent='No se pudo comprobar la sesión.';return}if(data.session)abrirCamara()});
+</script>
+</body>
+</html>
